@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RickAndMortyCharacterSearch"
+rootProject.name = "RickAndMortyCharacterDirectory"
 include(":app")
  

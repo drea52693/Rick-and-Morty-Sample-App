@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.cvstakehome"
+    namespace = "com.danrea.characterdirectory"
     compileSdk = 36
 
     defaultConfig {
@@ -36,6 +36,7 @@ android {
         jvmTarget = "11"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     

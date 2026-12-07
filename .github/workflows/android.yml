@@ -19,7 +19,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and run unit tests
-        run: ./gradlew assembleDebug testDebugUnitTest assembleDebugAndroidTest
+        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
           name: character-directory-debug
@@ -36,7 +36,22 @@ jobs:
           arch: x86_64
           profile: pixel_4
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest
+          script: |
+            ./gradlew connectedDebugAndroidTest
+            python3 .github/capture-directory.py
+      - name: Save README screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-screenshots
+          path: docs/screenshots/*.webp
+      - name: Return captured images for README review
+        shell: bash
+        run: |
+          for image in directory detail; do
+            echo "BEGIN_CAPTURE_$image"
+            base64 -w 500 docs/screenshots/$image.webp
+            echo "END_CAPTURE_$image"
+          done
       - name: Save test reports
         if: always()
         uses: actions/upload-artifact@v4
