@@ -2,6 +2,10 @@
 
 A Kotlin and Jetpack Compose Android sample for browsing the [Rick and Morty API](https://rickandmortyapi.com/). Open the app to see the cast, search by name, or combine status and species filters. Each character has a detail screen and an Android share action.
 
+| Directory with the Alive filter applied | Rick Sanchez’s detail screen |
+| --- | --- |
+| <img src="docs/screenshots/directory.webp" width="300" alt="Character directory with the Alive status filter selected and matching character portraits"> | <img src="docs/screenshots/detail.webp" width="300" alt="Rick Sanchez’s portrait, species, status, and origin on the detail screen"> |
+
 ## Try the app
 
 1. Open the project in Android Studio with JDK 17 and Android SDK 36.

@@ -181,7 +181,7 @@ private fun buildShareText(character: Character): String {
         appendLine()
         appendLine("Image: ${character.image}")
         appendLine()
-        append("From the Rick and Morty Character Search App")
+        append("From the Rick and Morty Character Directory")
     }
 }
 
