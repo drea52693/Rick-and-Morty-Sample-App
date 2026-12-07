@@ -7,11 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -21,17 +25,20 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBar
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import com.example.cvstakehome.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.cvstakehome.data.model.Character
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -49,40 +56,30 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
 
-    Column(
-        modifier = modifier.fillMaxSize()
-    ) {
-        SearchBar(
-            query = searchQuery,
-            onQueryChange = viewModel::onSearchQueryChanged,
-            onSearch = {},
-            active = false,
-            onActiveChange = {},
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("Search Rick and Morty characters...") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search"
-                )
-            },
+    Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Text(
+            text = stringResource(R.string.character_directory),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = viewModel::onSearchQueryChanged,
+            singleLine = true,
+            label = { Text(stringResource(R.string.search_characters)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
+                if (query.isNotEmpty()) {
                     IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search"
-                        )
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_search))
                     }
                 }
-            }
-        ) {}
-
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
         FilterBar(
             filters = filters,
             onStatusFilterChanged = viewModel::onStatusFilterChanged,
@@ -90,28 +87,28 @@ fun SearchScreen(
             onClearFilters = viewModel::clearFilters
         )
 
-        // MAIN CONTENT
         when (val state = uiState) {
-            is SearchUiState.Initial -> {
-                EmptyState(message = "Start searching for characters")
+            SearchUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
-            is SearchUiState.Loading -> {
-                LoadingState()
+            SearchUiState.Empty -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.no_characters))
             }
-            is SearchUiState.Success -> {
-                CharacterGrid(
-                    characters = state.characters,
-                    onCharacterClick = onCharacterClick,
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedContentScope = animatedContentScope
-                )
+            SearchUiState.Error -> Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(stringResource(R.string.load_error), textAlign = TextAlign.Center)
+                Button(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
             }
-            is SearchUiState.Empty -> {
-                EmptyState(message = "No characters found")
-            }
-            is SearchUiState.Error -> {
-                ErrorState(message = state.message)
-            }
+            is SearchUiState.Success -> CharacterGrid(
+                state = state,
+                onCharacterClick = onCharacterClick,
+                onLoadMore = viewModel::loadMore,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedContentScope = animatedContentScope
+            )
         }
     }
 }
@@ -119,26 +116,47 @@ fun SearchScreen(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun CharacterGrid(
-    characters: List<Character>,
+    state: SearchUiState.Success,
     onCharacterClick: (Character) -> Unit,
-    sharedTransitionScope: SharedTransitionScope? = null,
-    animatedContentScope: AnimatedVisibilityScope? = null,
-    modifier: Modifier = Modifier
+    onLoadMore: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedContentScope: AnimatedVisibilityScope?
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(minSize = 144.dp),
         contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.fillMaxSize()
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
     ) {
-        items(characters, key = { it.id }) { character ->
+        item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                text = stringResource(R.string.character_count, state.characters.size, state.total),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        items(state.characters, key = { it.id }) { character ->
             CharacterCard(
                 character = character,
                 onClick = { onCharacterClick(character) },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedContentScope = animatedContentScope
             )
+        }
+        if (state.nextPage != null) {
+            item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    when (state.append) {
+                        AppendState.Loading -> CircularProgressIndicator()
+                        AppendState.Error -> {
+                            Text(stringResource(R.string.load_more_error))
+                            TextButton(onClick = onLoadMore) { Text(stringResource(R.string.retry)) }
+                        }
+                        AppendState.Idle -> Button(onClick = onLoadMore) { Text(stringResource(R.string.load_more)) }
+                    }
+                }
+            }
         }
     }
 }
@@ -166,7 +184,7 @@ private fun CharacterCard(
 
             AsyncImage(
                 model = character.image,
-                contentDescription = character.name,
+                contentDescription = null,
                 modifier = if (sharedTransitionScope != null && animatedContentScope != null) {
                     with(sharedTransitionScope) {
                         imageModifier.sharedBounds(
@@ -187,55 +205,16 @@ private fun CharacterCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(8.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+            )
+            Text(
+                text = stringResource(R.string.character_summary, character.status, character.species),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun LoadingState(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
-private fun EmptyState(
-    message: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(16.dp)
-        )
-    }
-}
-
-@Composable
-private fun ErrorState(
-    message: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Error: $message",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(16.dp)
-        )
     }
 }

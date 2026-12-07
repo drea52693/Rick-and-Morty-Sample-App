@@ -1,104 +1,113 @@
 package com.example.cvstakehome.ui.search
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cvstakehome.data.model.Character
 import com.example.cvstakehome.data.repository.CharacterRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class SearchViewModel(
-    private val repository: CharacterRepository
+    private val repository: CharacterRepository,
+    private val savedState: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
+    val searchQuery = savedState.getStateFlow("query", "")
+    private val _filters = MutableStateFlow(
+        CharacterFilters(
+            status = savedState.get<String>("status")?.let(StatusFilter::valueOf) ?: StatusFilter.ALL,
+            species = savedState["species"]
+        )
+    )
+    val filters = _filters.asStateFlow()
 
-    private val _uiState = MutableStateFlow<SearchUiState>(SearchUiState.Initial)
-    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
-
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
-    private val _filters = MutableStateFlow(CharacterFilters())
-    val filters: StateFlow<CharacterFilters> = _filters.asStateFlow()
+    private val _uiState = MutableStateFlow<SearchUiState>(SearchUiState.Loading)
+    val uiState = _uiState.asStateFlow()
+    private var request: Job? = null
 
     init {
-        observeSearchPipeline()
+        loadPage()
     }
 
     fun onSearchQueryChanged(query: String) {
-        _searchQuery.value = query
+        val changed = query.trim() != searchQuery.value.trim()
+        savedState["query"] = query
+        if (changed) loadPage(debounce = query.isNotBlank())
     }
 
-    fun onStatusFilterChanged(status: StatusFilter) {
-        _filters.value = _filters.value.copy(status = status)
+    fun onStatusFilterChanged(status: StatusFilter) = setFilters(filters.value.copy(status = status))
+    fun onSpeciesFilterChanged(species: String?) = setFilters(filters.value.copy(species = species))
+    fun clearFilters() = setFilters(CharacterFilters())
+
+    private fun setFilters(updated: CharacterFilters) {
+        if (updated == filters.value) return
+        savedState["status"] = updated.status.name
+        savedState["species"] = updated.species
+        _filters.value = updated
+        loadPage()
     }
 
-    fun onSpeciesFilterChanged(species: String?) {
-        _filters.value = _filters.value.copy(species = species)
+    fun retry() {
+        if (uiState.value == SearchUiState.Error) loadPage()
     }
 
-    fun clearFilters() {
-        _filters.value = CharacterFilters()
+    fun loadMore() {
+        val current = uiState.value as? SearchUiState.Success ?: return
+        val next = current.nextPage ?: return
+        if (current.append != AppendState.Loading) loadPage(next, current)
     }
 
-    private fun observeSearchPipeline() {
-        combine(_searchQuery, _filters) { query, filters ->
-            SearchParams(
-                query = query.trim(),
-                filters = filters
-            )
-        }
-            .debounce(300) // Real debounce
-            .onEach { params ->
-                performSearch(params)
+    private fun loadPage(
+        page: Int = 1,
+        previous: SearchUiState.Success? = null,
+        debounce: Boolean = false
+    ) {
+        request?.cancel()
+        val query = searchQuery.value
+        val filters = filters.value
+        _uiState.value = previous?.copy(append = AppendState.Loading) ?: SearchUiState.Loading
+        request = viewModelScope.launch {
+            if (debounce) delay(300)
+            val response = try {
+                repository.searchCharacters(query, filters.status.apiValue, filters.species, filters.type, page)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ensureActive()
+                _uiState.value = previous?.copy(append = AppendState.Error) ?: SearchUiState.Error
+                return@launch
             }
-            .launchIn(viewModelScope)
-    }
 
-    private suspend fun performSearch(params: SearchParams) {
-        val query = params.query
-        val filters = params.filters
-
-        if (query.isEmpty() && !filters.hasActiveFilters()) {
-            _uiState.value = SearchUiState.Initial
-            return
-        }
-
-        _uiState.value = SearchUiState.Loading
-
-        val result = withContext(Dispatchers.IO) {
-            repository.searchCharacters(
-                name = query,
-                status = filters.status.apiValue,
-                species = filters.species,
-                type = filters.type
-            )
-        }
-
-        _uiState.value = result.fold(
-            onSuccess = { characters ->
-                when {
-                    characters.isEmpty() -> SearchUiState.Empty
-                    else -> SearchUiState.Success(characters)
-                }
-            },
-            onFailure = { e ->
-                SearchUiState.Error(e.message ?: "Unknown error occurred")
+            ensureActive()
+            val characters = (previous?.characters.orEmpty() + response.results).distinctBy { it.id }
+            _uiState.value = if (characters.isEmpty()) {
+                SearchUiState.Empty
+            } else {
+                SearchUiState.Success(
+                    characters = characters,
+                    total = maxOf(characters.size, response.info.count),
+                    nextPage = if (response.info.next == null) null else page + 1
+                )
             }
-        )
+        }
     }
-
-    private data class SearchParams(
-        val query: String,
-        val filters: CharacterFilters
-    )
 }
 
+enum class AppendState { Idle, Loading, Error }
+
 sealed interface SearchUiState {
-    data object Initial : SearchUiState
     data object Loading : SearchUiState
-    data class Success(val characters: List<Character>) : SearchUiState
     data object Empty : SearchUiState
-    data class Error(val message: String) : SearchUiState
+    data object Error : SearchUiState
+    data class Success(
+        val characters: List<Character>,
+        val total: Int,
+        val nextPage: Int?,
+        val append: AppendState = AppendState.Idle
+    ) : SearchUiState
 }

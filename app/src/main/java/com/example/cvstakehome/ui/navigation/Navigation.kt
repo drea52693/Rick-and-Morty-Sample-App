@@ -5,8 +5,11 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -19,15 +22,17 @@ import com.example.cvstakehome.ui.detail.DetailScreen
 import com.example.cvstakehome.ui.search.SearchScreen
 import com.example.cvstakehome.ui.search.SearchViewModel
 import com.example.cvstakehome.ui.search.SearchViewModelFactory
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 @RequiresApi(Build.VERSION_CODES.O)
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun RickAndMortyNavigation(
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    repository: CharacterRepository = remember { CharacterRepository(RetrofitInstance.api) }
 ) {
-    val repository = remember { CharacterRepository(RetrofitInstance.api) }
-    var selectedCharacter: Character? = null
+    var selectedJson by rememberSaveable { mutableStateOf<String?>(null) }
 
     SharedTransitionLayout {
         NavHost(
@@ -43,8 +48,8 @@ fun RickAndMortyNavigation(
                 SearchScreen(
                     viewModel = searchViewModel,
                     onCharacterClick = { character ->
-                        selectedCharacter = character
-                        navController.navigate(Screen.Detail.route)
+                        selectedJson = Json.encodeToString(character)
+                        navController.navigate(Screen.Detail.route) { launchSingleTop = true }
                     },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedContentScope = this@composable
@@ -52,7 +57,10 @@ fun RickAndMortyNavigation(
             }
 
             composable(Screen.Detail.route) {
-                selectedCharacter?.let { character ->
+                val selected = remember(selectedJson) {
+                    selectedJson?.let { Json.decodeFromString<Character>(it) }
+                }
+                selected?.let { character ->
                     DetailScreen(
                         character = character,
                         onBackClick = { navController.navigateUp() },

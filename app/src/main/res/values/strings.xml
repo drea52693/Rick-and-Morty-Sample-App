@@ -1,3 +1,13 @@
 <resources>
     <string name="app_name">Rick and Morty</string>
+    <string name="character_directory">Character directory</string>
+    <string name="search_characters">Search characters</string>
+    <string name="clear_search">Clear search</string>
+    <string name="no_characters">No characters found</string>
+    <string name="load_error">Couldn’t load characters. Try again.</string>
+    <string name="retry">Retry</string>
+    <string name="load_more_error">Couldn’t load the next page.</string>
+    <string name="load_more">Load more characters</string>
+    <string name="character_count">%1$d of %2$d shown</string>
+    <string name="character_summary">%1$s · %2$s</string>
 </resources>

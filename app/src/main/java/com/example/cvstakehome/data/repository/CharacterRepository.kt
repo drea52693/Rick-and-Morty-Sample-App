@@ -1,40 +1,23 @@
 package com.example.cvstakehome.data.repository
 
 import com.example.cvstakehome.data.api.RickAndMortyApi
-import com.example.cvstakehome.data.model.Character
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.cvstakehome.data.model.CharacterResponse
+import com.example.cvstakehome.data.model.Info
 import retrofit2.HttpException
 
-class CharacterRepository(
-    private val api: RickAndMortyApi
-) {
-
+class CharacterRepository(private val api: RickAndMortyApi) {
     suspend fun searchCharacters(
         name: String?,
         status: String?,
         species: String?,
-        type: String?
-    ): Result<List<Character>> = withContext(Dispatchers.IO) {
-
-        val queryName = name?.takeIf { it.isNotBlank() }
-
-        return@withContext runCatching {
-            api.searchCharacters(
-                name = queryName,
-                status = status,
-                species = species,
-                type = type
-            ).results
-        }.recoverCatching { e ->
-            when (e) {
-                is HttpException -> {
-                    if (e.code() == 404) emptyList() else throw e
-                }
-                else -> throw e
-            }
+        type: String?,
+        page: Int = 1
+    ): CharacterResponse {
+        return try {
+            api.searchCharacters(name?.trim()?.takeIf { it.isNotEmpty() }, status, species, type, page)
+        } catch (error: HttpException) {
+            if (error.code() != 404) throw error
+            CharacterResponse(Info(count = 0, pages = 0, next = null, prev = null), emptyList())
         }
     }
 }
-
-

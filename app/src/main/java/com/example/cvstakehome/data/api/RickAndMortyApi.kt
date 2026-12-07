@@ -10,7 +10,8 @@ interface RickAndMortyApi {
         @Query("name") name: String?,
         @Query("status") status: String? = null,
         @Query("species") species: String? = null,
-        @Query("type") type: String? = null
+        @Query("type") type: String? = null,
+        @Query("page") page: Int = 1
     ): CharacterResponse
 }
 

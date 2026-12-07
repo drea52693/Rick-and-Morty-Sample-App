@@ -5,12 +5,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import com.example.cvstakehome.data.model.Character
 import com.example.cvstakehome.data.model.Location
 import com.example.cvstakehome.data.model.Origin
 import com.example.cvstakehome.ui.detail.DetailScreen
 import com.example.cvstakehome.ui.theme.CVSTakehomeTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -60,30 +62,37 @@ class DetailScreenUITest {
         // Then - Verify all required fields are displayed
         composeTestRule
             .onNodeWithText("Species")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Human")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Status")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Alive")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Origin")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Earth (C-137)")
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule
             .onNodeWithText("Created")
+            .performScrollTo()
             .assertIsDisplayed()
     }
 
@@ -158,7 +167,7 @@ class DetailScreenUITest {
             .performClick()
 
         // Then
-        assert(backClicked) { "Back button callback was not triggered" }
+        assertTrue("Back button callback was not triggered", backClicked)
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -182,6 +191,7 @@ class DetailScreenUITest {
         // Then - Should display formatted date
         composeTestRule
             .onNodeWithText("Created")
+            .performScrollTo()
             .assertIsDisplayed()
 
         // Check that the date is formatted (contains "November" instead of raw ISO)
@@ -316,4 +326,3 @@ class DetailScreenUITest {
         )
     }
 }
-

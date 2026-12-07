@@ -1,199 +1,28 @@
-# Rick and Morty Character Search
+# Rick and Morty Character Directory
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-blue.svg)](https://kotlinlang.org)
-[![Android](https://img.shields.io/badge/Android-API%2026+-green.svg)](https://developer.android.com)
-[![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202024.09-orange.svg)](https://developer.android.com/jetpack/compose)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+A Kotlin and Jetpack Compose Android sample for browsing the [Rick and Morty API](https://rickandmortyapi.com/). Open the app to see the cast, search by name, or combine status and species filters. Each character has a detail screen and an Android share action.
 
-An Android application for searching Rick and Morty characters with real-time filtering and smooth animations. Built with modern Android development practices using Jetpack Compose and MVVM architecture.
+## Try the app
 
-## Table of Contents
+1. Open the project in Android Studio with JDK 17 and Android SDK 36.
+2. Run the `app` configuration on a device or emulator with Android 8.0 (API 26) or later. The directory uses the public API and needs an internet connection.
+3. Search for **Rick**, select **Alive**, and tap **Load more characters** at the end of the grid. Open a character, rotate the device, and use Back to return to the results.
 
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Building & Running](#building--running)
-- [Testing](#testing)
-- [Screenshots](#screenshots)
-- [Code Highlights](#code-highlights)
-- [API](#api)
-- [Project Structure](#project-structure)
-- [Contributing](#contributing)
-- [License](#license)
+To install a debug build from a terminal, run `./gradlew installDebug`. On Windows, use `gradlew.bat`.
 
-## Features
+## Implementation
 
-✨ **Core Features:**
-- Real-time character search with debounced API calls
-- Advanced filtering by status, species, and type
-- Grid display of character cards with images
-- Detailed character view with comprehensive information
-- Animated image transitions between screens
-- Share character information via Android share sheet
-- Loading states and error handling
-- Material Design 3 UI
+- **Search and paging.** A ViewModel debounces typing, cancels obsolete requests, and asks Retrofit for one page at a time. A failed next page leaves the current cards visible and retries with the same filters.
+- **UI state.** Compose collects `StateFlow` with lifecycle awareness. The adaptive grid uses stable character IDs. A saved state handle retains search criteria, and the navigation host saves the selected character so an open detail screen can be restored without a second request.
+- **Data.** Retrofit decodes the API with Kotlin serialization. The repository maps the API’s no-match HTTP 404 to an empty page. Coil loads character portraits.
 
-## Tech Stack
+## Verification
 
-- **Language:** Kotlin
-- **UI:** Jetpack Compose with Material3
-- **Architecture:** MVVM with Repository pattern
-- **Networking:** Retrofit with Kotlinx Serialization
-- **Image Loading:** Coil
-- **Navigation:** Navigation Compose
-- **Async:** Kotlin Coroutines & Flow
-- **Testing:** JUnit, MockK, Compose Testing (29 tests total)
-
-## Architecture
-
-```
-┌─────────────┐
-│  UI Layer   │  SearchScreen, DetailScreen (Jetpack Compose)
-└──────┬──────┘
-       │
-┌──────▼──────┐
-│  ViewModel  │  SearchViewModel (StateFlow, Coroutines)
-└──────┬──────┘
-       │
-┌──────▼──────┐
-│ Repository  │  CharacterRepository (Data abstraction)
-└──────┬──────┘
-       │
-┌──────▼──────┐
-│  API/Data   │  Retrofit, Rick & Morty API
-└─────────────┘
+```sh
+./gradlew assembleDebug testDebugUnitTest
+./gradlew connectedDebugAndroidTest
 ```
 
-**Key Design Decisions:**
-- **MVVM**: Clear separation of concerns, testable business logic
-- **Repository Pattern**: Abstracts data sources, enables caching later
-- **StateFlow**: Reactive state management, lifecycle-aware
-- **Sealed Interfaces**: Type-safe state handling
-- **ViewModelFactory**: Proper dependency injection and lifecycle management
+The second command requires a running emulator or connected device. JVM tests cover request parameters, pagination, retry, and cancellation. Compose tests exercise the directory, search, filters, detail sharing controls, and saved-state restoration.
 
-## Building & Running
-
-### Prerequisites
-- Android Studio Hedgehog or later
-- JDK 11+
-- Android SDK (Min API 24)
-
-### Steps
-1. Clone the repository
-2. Open in Android Studio
-3. Sync Gradle files
-4. Run on emulator or device
-
-```bash
-./gradlew assembleDebug
-./gradlew installDebug
-```
-
-## Testing
-
-**Unit Tests (5 tests):**
-```bash
-./gradlew test
-```
-- Repository API interactions
-- Error handling scenarios
-- Input validation
-
-**UI Tests (10 tests):**
-```bash
-./gradlew connectedAndroidTest
-```
-- Search screen interactions
-- Detail screen display
-- Navigation flows
-- Filter functionality
-
-## Screenshots
-
-<!-- Add screenshots here -->
-<!-- 
-![Search Screen](screenshots/search.png)
-![Detail Screen](screenshots/detail.png)
-![Filter Options](screenshots/filters.png)
--->
-
-## Features Checklist
-
-✅ Search bar at top with grid below  
-✅ Real-time search updates  
-✅ Progress indicator during loading  
-✅ Detail view with all required information  
-✅ Unit tests  
-✅ Kotlin & Jetpack Compose  
-
-**Additional Features:**
-✅ UI tests (comprehensive test coverage)  
-✅ Share functionality  
-✅ Animated image transitions  
-✅ Filter options (status, species, type)
-
-## Code Highlights
-
-**Debounced Search:**
-```kotlin
-fun onSearchQueryChanged(query: String) {
-    searchJob?.cancel()
-    searchJob = viewModelScope.launch {
-        delay(300) // Debounce
-        searchCharacters(query)
-    }
-}
-```
-
-**Shared Element Transitions:**
-```kotlin
-SharedTransitionLayout {
-    // Smooth image animations between screens
-    .sharedBounds(
-        sharedContentState = rememberSharedContentState(key = "image-${character.id}"),
-        animatedVisibilityScope = animatedContentScope
-    )
-}
-```
-
-**Type-Safe State Management:**
-```kotlin
-sealed interface SearchUiState {
-    data object Initial : SearchUiState
-    data object Loading : SearchUiState
-    data class Success(val characters: List<Character>) : SearchUiState
-    data object Empty : SearchUiState
-    data class Error(val message: String) : SearchUiState
-}
-```
-
-## API
-
-Uses the free [Rick and Morty API](https://rickandmortyapi.com/):
-- **Endpoint:** `GET /character/?name={query}&status={status}&species={species}`
-- No API key required
-- Supports filtering by name, status, species, and type
-
-## Project Structure
-
-```
-app/src/main/java/com/example/cvstakehome/
-├── data/
-│   ├── api/          # Retrofit interface
-│   ├── model/        # Data models
-│   └── repository/   # Repository implementation
-├── ui/
-│   ├── search/       # Search screen & ViewModel
-│   ├── detail/       # Detail screen
-│   ├── navigation/   # Navigation setup
-│   └── theme/        # App theming
-└── MainActivity.kt
-```
-
-## Contributing
-
-Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](../../issues).
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
+[MIT License](LICENSE)
